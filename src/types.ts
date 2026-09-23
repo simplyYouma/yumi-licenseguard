@@ -28,6 +28,16 @@ export interface LicenseState {
     machineId: string;
     isSyncWarning: boolean;
     isSyncRequired: boolean;
+    /**
+     * ═══ ACHETÉE UNE FOIS : ELLE MARCHE SANS LE HUB ═══
+     *
+     * Le silence du Hub n'est jamais fatal pour elle — ni l'alerte à 29
+     * jours, ni le blocage à 30. La révocation reste possible dès que la
+     * machine a internet, et la licence reste liée à UNE machine. Ce que
+     * ça change est dans `useLicense` ; ce que ça vend est dans le Hub
+     * (migration 055).
+     */
+    perpetuelle: boolean;
     lastSyncDate: number | null;
     /** Fin de l'abonnement (ISO) — Hub `expiresAt`, sinon dérivée de la clé
         locale (partie hex avant le point). null si inconnue. */

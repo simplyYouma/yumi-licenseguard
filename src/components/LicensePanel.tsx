@@ -33,6 +33,7 @@ const DAY = 86_400_000;
 export function LicensePanel({ className = '' }: Props) {
     const [machineId, setMachineId] = useState('');
     const [expiryMs, setExpiryMs] = useState<number | null>(null);
+    const [perpetuelle, setPerpetuelle] = useState(false);
     const [version, setVersion] = useState('');
     const { update, isChecking, checkNow, error } = useUpdater({ enabled: false });
     const [installing, setInstalling] = useState(false);
@@ -49,6 +50,9 @@ export function LicensePanel({ className = '' }: Props) {
                 const key = await invoke<string>('get_license_key');
                 if (key) setExpiryMs(readExpiryFromKey(key));
             } catch { /* — */ }
+            try {
+                setPerpetuelle((await invoke<string>('get_secure_storage', { key: 'licence_mode' })) === 'perpetuelle');
+            } catch { /* — */ }
         })();
         // Un check de MAJ au montage du panneau (léger, silencieux).
         void checkNow().then(() => setChecked(true));
@@ -56,7 +60,11 @@ export function LicensePanel({ className = '' }: Props) {
     }, []);
 
     const daysLeft = expiryMs != null ? Math.ceil((expiryMs - Date.now()) / DAY) : null;
-    const badge = expiryMs == null
+    // Une perpétuelle porte 2099 dans sa clé : « actif jusqu'au 31 décembre
+    // 2099 » serait vrai et ridicule. On dit ce que c'est.
+    const badge = perpetuelle
+        ? { label: 'Licence perpétuelle', tone: '#4ade80' }
+        : expiryMs == null
         ? { label: 'Abonnement actif', tone: '#4ade80' }
         : daysLeft != null && daysLeft <= 0
             ? { label: 'Abonnement expiré', tone: '#f87171' }

@@ -69,6 +69,7 @@ export function useLicense({ appaire = false }: OptionsLicence = {}) {
         machineId: '',
         isSyncWarning: false,
         isSyncRequired: false,
+        perpetuelle: false,
         lastSyncDate: null,
         expiresAt: null,
         avisInstallation: null,
@@ -183,7 +184,21 @@ export function useLicense({ appaire = false }: OptionsLicence = {}) {
                     isSyncWarning: false,
                     // Fin d'abonnement — source de vérité Hub (badge Réglages).
                     expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : prev.expiresAt,
+                    perpetuelle: data.perpetuelle === true,
                 }));
+
+                // ═══ LE MODE S'ÉCRIT SUR LE DISQUE, PAS SEULEMENT EN MÉMOIRE ═══
+                //
+                // C'est au démarrage HORS LIGNE qu'il sert : c'est là que la
+                // garde décide si trente jours de silence bloquent. Une valeur
+                // seulement en mémoire aurait disparu au moment précis où on
+                // en a besoin. Un Hub ancien ne renvoie pas le champ : on ne
+                // touche alors à rien.
+                if (typeof data.perpetuelle === 'boolean') {
+                    void invoke('set_secure_storage', {
+                        key: 'licence_mode', value: data.perpetuelle ? 'perpetuelle' : 'abonnement',
+                    }).catch(() => { /* stockage indisponible : rien de bloqué */ });
+                }
 
                 // --- Cadence pilotée par le Hub (depuis v2.3.0) ---
                 // Si le Hub a tourné un patch et renvoie ces champs, on les
@@ -395,6 +410,20 @@ export function useLicense({ appaire = false }: OptionsLicence = {}) {
                 const lastSeen = Number(await invoke<string>('get_secure_storage', { key: 'last_seen' }) || '0');
                 await invoke('set_secure_storage', { key: 'last_seen', value: now.toString() });
 
+                // ═══ UNE PERPÉTUELLE NE SE BLOQUE JAMAIS FAUTE DE HUB ═══
+                //
+                // Lu ici, sur le disque, parce que c'est ICI que ça compte :
+                // au démarrage, sans réseau, avant tout verify. Trente jours
+                // de silence ne sont une faute que pour un abonnement.
+                //
+                // La fraude d'horloge, elle, reste bloquante pour tout le
+                // monde : ce n'est pas une panne, c'est une triche.
+                let perpetuelle = false;
+                try {
+                    perpetuelle = (await invoke<string>('get_secure_storage', { key: 'licence_mode' })) === 'perpetuelle';
+                } catch { /* stockage vide ou absent : c'est un abonnement */ }
+                if (perpetuelle) setState(prev => ({ ...prev, perpetuelle: true }));
+
                 // Clock Fraud Detection
                 if (now < lastSeen - 300000) {
                     setState(prev => ({ ...prev, isClockFraud: true, isLicensed: false }));
@@ -404,12 +433,12 @@ export function useLicense({ appaire = false }: OptionsLicence = {}) {
                 // Sync Requirement — utilise les valeurs Hub si déjà reçues
                 // (verify précédent), sinon les défauts du theme.
                 const minsSinceSync = (now - lastSync) / (1000 * 60);
-                if (lastSync > 0 && minsSinceSync > graceMinsRef.current) {
+                if (!perpetuelle && lastSync > 0 && minsSinceSync > graceMinsRef.current) {
                     setState(prev => ({ ...prev, isSyncRequired: true, isLicensed: false }));
                     return;
                 }
 
-                if (lastSync > 0 && minsSinceSync > warningMinsRef.current) {
+                if (!perpetuelle && lastSync > 0 && minsSinceSync > warningMinsRef.current) {
                     setState(prev => ({ ...prev, isSyncWarning: true }));
                 }
 
