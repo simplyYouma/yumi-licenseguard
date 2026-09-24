@@ -48,6 +48,9 @@ export { LicensePanel } from './components/LicensePanel';
 export { AboutPanel } from './components/AboutPanel';
 // Signature d'acceptation du contrat (nom complet, stockage sécurisé).
 export { LicenseSignature } from './components/LicenseSignature';
+// Le contrat de licence PERPÉTUELLE, avec sa propre signature — ne rend rien
+// pour un abonnement. À poser sous LicenseSignature sur la page Contrat.
+export { ContratPerpetuel, clausesPerpetuelles } from './components/ContratPerpetuel';
 
 interface LicenseGuardProps {
     children: React.ReactNode;

@@ -200,6 +200,25 @@ export function useLicense({ appaire = false }: OptionsLicence = {}) {
                     }).catch(() => { /* stockage indisponible : rien de bloqué */ });
                 }
 
+                // --- LA MAINTENANCE D'UNE PERPÉTUELLE (depuis v2.25.0) ---
+                //
+                // Son état, sa date, et les prix convenus : c'est ce que la
+                // page « Contrat & licence » affiche dans le contrat perpétuel
+                // (`ContratPerpetuel`). Écrit sur le disque pour être lisible
+                // hors ligne ; un Hub ancien ne l'envoie pas, on ne touche à rien.
+                if (data.maintenance && typeof data.maintenance === 'object') {
+                    const m = data.maintenance as Record<string, unknown>;
+                    void invoke('set_secure_storage', {
+                        key: 'licence_maintenance',
+                        value: JSON.stringify({
+                            etat: typeof m.etat === 'string' ? m.etat : undefined,
+                            jusqu_au: typeof m.jusqu_au === 'string' ? m.jusqu_au : null,
+                            prix_licence_cfa: typeof m.prix_licence_cfa === 'number' ? m.prix_licence_cfa : undefined,
+                            prix_maintenance_cfa: typeof m.prix_maintenance_cfa === 'number' ? m.prix_maintenance_cfa : undefined,
+                        }),
+                    }).catch(() => { /* stockage indisponible : rien de bloqué */ });
+                }
+
                 // --- Cadence pilotée par le Hub (depuis v2.3.0) ---
                 // Si le Hub a tourné un patch et renvoie ces champs, on les
                 // adopte (avec clamp sécurité). Sinon on garde les défauts.
