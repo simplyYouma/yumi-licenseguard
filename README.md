@@ -1,52 +1,62 @@
 # @yumi/licenseguard
 
-Official, single-source-of-truth security package for all Yumi ecosystem client applications. Lives inside the `Yumi-Hub-CF` monorepo at `Yumi-Hub-CF/packages/licenseguard/`.
+Le paquet partagé de licence des caisses Yumi : identité machine, vérification
+de la clé signée par le Hub, vérification périodique auprès du Hub, capacités
+(options vendues), notifications, mises à jour automatiques. Il est la seule
+place où ces décisions vivent : aucun POS n'en garde une copie.
 
-> **Conformance**: implements the [Yumi Hub Security & Scalability Standard](../../.agent/skills/yumi-hub/SKILL.md) (LicenseGuard Elite Pro v2).
+> Contrat d'architecture : `POS_Tauri/.agent/skills/yumi-hub/SKILL.md`.
+> Garanties de sécurité réelles, et leurs limites : [SECURITY.md](./SECURITY.md).
 
-## Why this package exists
-
-Every client app (The-Tailor, Barber_Shop, DjamiRestau, …) used to embed its own copy of the LicenseGuard logic. Any security change required editing N projects in lockstep. This package consolidates **all** license, HWID, crypto, and Hub-sync logic into one auditable, versioned unit shipped as part of the Yumi Hub product.
-
-## Architecture
+## Organisation
 
 ```
-Yumi-Hub-CF/packages/licenseguard/
-├── ts/      → React/TS surface (screens, hooks, hub client)
-├── tauri/   → Rust crate (HWID, Ed25519, encrypted storage, clock anti-fraud)
-└── config/  → Per-project config schema
+yumi-licenseguard/
+├── src/            TypeScript consommé EN SOURCE par les POS (rien n'est compilé)
+│   ├── index.tsx       LicenseGuard et tous les exports publics
+│   ├── hooks/          useLicense (vérification, Hub, capacités), useUpdater
+│   ├── screens/        écrans bloquants (activation, expirée, révoquée, horloge, synchro)
+│   ├── components/     HubNotification, AutoUpdateBanner, AboutPanel, ContratPerpetuel…
+│   ├── capacites.ts    capacites(), aCapacite() : les options accordées par le Hub
+│   └── signalement.ts  une machine sans clé se signale au Hub
+└── tauri/          crate Rust `yumi-licenseguard` : commandes Tauri
+                    (identité machine, Ed25519, stockage, mise à jour Android)
 ```
 
-**Sensitive logic lives in Rust.** The TypeScript layer only renders screens and invokes Tauri commands — it never holds keys, never decides validity, never touches storage directly.
+## Consommer le paquet
 
-## Consuming this package
-
-The repo uses **npm workspaces** (root `YUMI-PROJECT/package.json`). Consumer apps reference the package by name; npm wires the symlink automatically.
+Par **tag git**, des deux côtés, toujours le même tag :
 
 ```jsonc
-// <consumer>/package.json
-"dependencies": { "@yumi/licenseguard": "*" }
+// <POS>/package.json
+"@yumi/licenseguard": "github:simplyYouma/yumi-licenseguard#v2.25.0"
 ```
 
 ```toml
-# <consumer>/src-tauri/Cargo.toml
-yumi-licenseguard = { path = "../../Yumi-Hub-CF/packages/licenseguard/tauri" }
+# <POS>/src-tauri/Cargo.toml
+yumi-licenseguard = { git = "https://github.com/simplyYouma/yumi-licenseguard.git", tag = "v2.25.0" }
 ```
 
-```tsx
-// <consumer>/src/App.tsx
-import { LicenseGuard } from '@yumi/licenseguard';
-import config from './yumi.config';
+Intégration pas à pas (commandes à enregistrer, CSP, Vite) : [INTEGRATION.md](./INTEGRATION.md).
 
-<LicenseGuard config={config}><App /></LicenseGuard>
+## Publier une version
+
+1. Mettre la même version dans `package.json` et `tauri/Cargo.toml`, ajouter
+   l'entrée de [CHANGELOG.md](./CHANGELOG.md). `npm test` refuse une version
+   désalignée ou absente du journal.
+2. Commit, tag `vX.Y.Z`, push du tag. Un tag poussé ne se réécrit pas : une
+   erreur se corrige par une version suivante.
+3. Faire suivre la flotte, depuis `POS_Tauri` :
+   `node tools/sync-hub.mjs --derniere` (écrit la cible dans
+   `yumi-versions.json`, aligne package.json, Cargo.toml et les deux verrous
+   de chaque POS, vérifie la version installée).
+   `tools/release.mjs` refuse ensuite de publier un POS qui n'est pas aligné.
+
+## Vérifier
+
+```bash
+npm test        # vitest : décisions de la garde, versions alignées
+npm run build   # typecheck
 ```
 
-A single `npm install` from the monorepo root installs everything.
-
-## Versioning
-
-Strict [SemVer](https://semver.org). Breaking changes bump the major. See [CHANGELOG.md](./CHANGELOG.md).
-
-## Security
-
-See [SECURITY.md](./SECURITY.md) for the threat model and cryptographic guarantees.
+SemVer strict : une rupture monte le majeur.

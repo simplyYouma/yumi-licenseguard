@@ -196,11 +196,15 @@ Without `ipc: http://ipc.localhost` in `connect-src` → all IPC calls blocked �
 
 ## 5. Upgrade workflow (when the package gets a new release)
 
-1. New tag is published, e.g. `v1.1.0`.
-2. In your POS project, edit `package.json` → bump `#v1.0.0` to `#v1.1.0`.
-3. Edit `src-tauri/Cargo.toml` → bump `tag = "v1.0.0"` to `tag = "v1.1.0"`.
-4. `npm install && cd src-tauri && cargo update -p yumi-licenseguard`.
-5. Build, smoke-test, ship.
+1. New tag is published, e.g. `v2.26.0` (see README, « Publier une version »).
+2. From `POS_Tauri`: `node tools/sync-hub.mjs --derniere`. It writes the target
+   in `yumi-versions.json`, repoints `package.json`, `Cargo.toml` and both lock
+   files of every POS, runs `npm update` (never `npm install`, which keeps the
+   locked commit) and checks the installed version.
+3. In each POS: `npm run build`, smoke-test, commit, `npm run release`.
+   `release.mjs` refuses a POS whose two pins differ from the target.
+
+Do not edit the tags by hand: that is how the fleet drifted in September 2026.
 
 **You upgrade when you want.** No forced cascade. Old POS apps on `v1.0.0` keep working.
 
