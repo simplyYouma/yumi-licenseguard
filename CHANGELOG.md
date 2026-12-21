@@ -12,6 +12,9 @@ sans conséquence, mais `tools/sync-hub.mjs` aligne les deux de toute façon.
 Les POS consomment ce paquet par tag git, jamais par registre. Pour faire
 suivre la flotte après un tag : depuis `POS_Tauri`, `node tools/sync-hub.mjs --derniere`.
 
+## 2.26.0 (21/12/2026)
+- La mise à jour s'annonce dans une fenêtre illustrée (balançoire), et l'installation se suit en deux colonnes : étapes, Mo reçus, vitesse et temps restant. Premier lancement d'une nouvelle version : « Tout est à jour ».
+
 ## 2.25.0 (24/09/2026)
 - Le contrat de licence perpétuelle se lit et se signe dans la caisse (`ContratPerpetuel`, `clausesPerpetuelles`).
 
