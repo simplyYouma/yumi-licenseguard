@@ -44,6 +44,45 @@ export function FenetreMaj({ zIndex, children }: { zIndex: number; children: Rea
     );
 }
 
+/**
+ * La même fenêtre en deux colonnes : l'illustration à gauche sur un bloc
+ * sauge, le contenu à droite. Sert à l'installation (Youma, 21/12/2026).
+ * Sur un écran étroit, les deux blocs s'empilent.
+ */
+export function FenetreDeuxColonnes({ zIndex, children }: { zIndex: number; children: ReactNode }) {
+    return (
+        <div style={{
+            position: 'fixed', inset: 0, zIndex,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(10, 10, 10, 0.45)',
+            padding: 16, fontFamily: POLICE,
+        }}>
+            <div style={{
+                width: 680, maxWidth: '100%',
+                display: 'flex', flexWrap: 'wrap',
+                background: '#161616', color: '#fff', borderRadius: 18, overflow: 'hidden',
+                boxShadow: '0 24px 60px -24px rgba(0,0,0,0.6)',
+                animation: 'yumi-maj-entree 220ms ease-out',
+            }}>
+                <div style={{
+                    flex: '1 1 240px', background: '#1E2A1F',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 22,
+                }}>
+                    <img src={imageMaj} alt="" draggable={false}
+                        style={{ display: 'block', width: '100%', maxWidth: 260 }} />
+                </div>
+                <div style={{ flex: '1.3 1 320px', padding: '26px 26px 24px', textAlign: 'left' }}>
+                    {children}
+                </div>
+            </div>
+            <style>{`@keyframes yumi-maj-entree {
+                from { opacity: 0; transform: translateY(8px); }
+                to { opacity: 1; transform: none; }
+            }`}</style>
+        </div>
+    );
+}
+
 export function TitreMaj({ children }: { children: ReactNode }) {
     return <p style={{ margin: '18px 0 0', fontSize: 24, fontWeight: 600 }}>{children}</p>;
 }

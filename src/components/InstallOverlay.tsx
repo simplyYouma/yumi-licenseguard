@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AvailableUpdate, InstallProgress } from '../hooks/useUpdater';
-import { FenetreMaj, TitreMaj, LigneMaj, BoutonMaj, RangeeBoutons, VERT_MAJ } from './CarteMaj';
+import { FenetreDeuxColonnes, BoutonMaj, VERT_MAJ } from './CarteMaj';
 
 /**
  * Overlay d'installation BLOQUANT — partagé par tous les POS.
@@ -21,17 +21,39 @@ import { FenetreMaj, TitreMaj, LigneMaj, BoutonMaj, RangeeBoutons, VERT_MAJ } fr
 
 interface Props {
     update: AvailableUpdate;
-    /** Fermer l'overlay (après échec ou annulation — jamais en cours). */
+    /** Fermer l'overlay (après échec ou annulation, jamais en cours). */
     onClose: () => void;
 }
 
-const PHASE_LABEL: Record<InstallProgress['phase'], string> = {
-    download: 'Téléchargement…',
-    verify: 'Vérification…',
-    install: 'Installation…',
-};
+type Phase = InstallProgress['phase'];
+const ETAPES: { phase: Phase; mot: string }[] = [
+    { phase: 'download', mot: 'Téléchargement' },
+    { phase: 'verify', mot: 'Vérification' },
+    { phase: 'install', mot: 'Installation' },
+];
 
-const fmtMB = (b: number) => `${(b / 1024 / 1024).toFixed(1)} Mo`;
+const fmtMo = (b: number) => (b / 1024 / 1024).toLocaleString('fr-FR', { maximumFractionDigits: b < 10 * 1024 * 1024 ? 1 : 0 });
+const fmtDuree = (s: number) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`);
+
+/**
+ * LA VITESSE ET LE TEMPS RESTANT, mesurés ici : l'updater ne donne que les
+ * octets reçus. On garde les relevés des cinq dernières secondes et on en
+ * tire un débit lissé ; rien tant qu'on n'a pas une seconde de recul.
+ */
+function useDebit(octets: number, actif: boolean) {
+    const releves = useRef<{ t: number; o: number }[]>([]);
+    const [debit, setDebit] = useState<number | null>(null);
+    useEffect(() => {
+        if (!actif) { releves.current = []; setDebit(null); return; }
+        const t = Date.now();
+        const r = releves.current;
+        r.push({ t, o: octets });
+        while (r.length > 2 && t - r[0].t > 5000) r.shift();
+        const duree = (t - r[0].t) / 1000;
+        if (duree >= 1) setDebit(Math.max(0, (octets - r[0].o) / duree));
+    }, [octets, actif]);
+    return debit;
+}
 
 export function InstallOverlay({ update, onClose }: Props) {
     const [progress, setProgress] = useState<InstallProgress>({
@@ -51,7 +73,7 @@ export function InstallOverlay({ update, onClose }: Props) {
         void update.install(setProgress).then(() => {
             // Succès : desktop redémarre tout seul ; Android affiche le
             // dialogue système d'installation par-dessus. Dans les deux cas
-            // on laisse l'overlay en place — l'app va être remplacée.
+            // on laisse l'overlay en place : l'app va être remplacée.
             setProgress((p) => ({ ...p, phase: 'install', percent: 100 }));
         }).catch((e) => {
             const msg = (e as Error)?.message ?? String(e);
@@ -59,7 +81,9 @@ export function InstallOverlay({ update, onClose }: Props) {
         });
     }, [attempt, update]);
 
-    const cancellable = update.cancel != null && progress.phase === 'download' && !error;
+    const enTelechargement = progress.phase === 'download' && !error;
+    const debit = useDebit(progress.downloadedBytes, enTelechargement);
+    const cancellable = update.cancel != null && enTelechargement;
 
     const cancel = async () => {
         if (!update.cancel) return;
@@ -68,72 +92,128 @@ export function InstallOverlay({ update, onClose }: Props) {
     };
 
     const isCancelled = error != null && /annul/i.test(error);
+    const indexPhase = ETAPES.findIndex((e) => e.phase === progress.phase);
+
+    /* La barre : le téléchargement suit le pourcentage ; vérifier et
+       installer sont brefs, la barre est alors pleine. */
+    const largeurBarre = progress.phase !== 'download' ? 100 : (progress.percent ?? 30);
+    const indetermine = progress.phase === 'download' && progress.percent == null;
+
+    const chiffres: string[] = [];
+    if (progress.phase === 'download') {
+        chiffres.push(progress.totalBytes
+            ? `${fmtMo(progress.downloadedBytes)} / ${fmtMo(progress.totalBytes)} Mo`
+            : `${fmtMo(progress.downloadedBytes)} Mo`);
+        if (debit && debit > 0) {
+            chiffres.push(`${fmtMo(debit)} Mo/s`);
+            if (progress.totalBytes) {
+                chiffres.push(`reste ${fmtDuree((progress.totalBytes - progress.downloadedBytes) / debit)}`);
+            }
+        }
+    } else if (progress.phase === 'install') {
+        chiffres.push("L'application va redémarrer");
+    } else {
+        chiffres.push('Signature du fichier');
+    }
 
     return (
-        <FenetreMaj zIndex={2147483200}>
-                {!error ? (
-                    <>
-                        <TitreMaj>{PHASE_LABEL[progress.phase]}</TitreMaj>
-                        <LigneMaj>Version {update.version}. Ne ferme pas l'application.</LigneMaj>
+        <FenetreDeuxColonnes zIndex={2147483200}>
+            <PastilleVersions actuelle={update.currentVersion ?? null} nouvelle={update.version} />
 
-                        {/* Barre de progression : déterminée si on connaît la taille. */}
+            {!error ? (
+                <>
+                    <p style={{ margin: '14px 0 0', fontSize: 21, fontWeight: 600 }}>Mise à jour en cours</p>
+
+                    <div style={{ marginTop: 14 }}>
+                        {ETAPES.map((e, i) => {
+                            const faite = i < indexPhase;
+                            const courante = i === indexPhase;
+                            return (
+                                <div key={e.phase} style={{
+                                    display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0',
+                                    fontSize: 14, color: faite || courante ? '#fff' : 'rgba(255,255,255,0.45)',
+                                }}>
+                                    <span style={{
+                                        width: 22, height: 22, borderRadius: 9999, flex: 'none',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        fontSize: 11, fontWeight: 800,
+                                        background: faite || courante ? VERT_MAJ : 'rgba(255,255,255,0.08)',
+                                        color: faite || courante ? '#0B1F0C' : 'rgba(255,255,255,0.6)',
+                                    }}>
+                                        {faite ? '✓' : i + 1}
+                                    </span>
+                                    <span style={{ flex: 1 }}>{e.mot}</span>
+                                    {courante && e.phase === 'download' && progress.percent != null && (
+                                        <span style={{ color: '#9BD69A', fontVariantNumeric: 'tabular-nums' }}>
+                                            {progress.percent} %
+                                        </span>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div style={{
+                        height: 8, borderRadius: 9999, overflow: 'hidden', marginTop: 14,
+                        background: 'rgba(255,255,255,0.1)',
+                    }}>
                         <div style={{
-                            height: 8, borderRadius: 9999, overflow: 'hidden', marginTop: 20,
-                            background: 'rgba(255,255,255,0.12)',
-                        }}>
-                            <div style={{
-                                height: '100%', borderRadius: 9999,
-                                background: VERT_MAJ,
-                                width: progress.phase !== 'download'
-                                    ? '100%'
-                                    : `${progress.percent ?? 30}%`,
-                                transition: 'width 200ms ease',
-                                ...(progress.percent == null && progress.phase === 'download'
-                                    ? { animation: 'yumi-indeterminate 1.2s ease-in-out infinite' }
-                                    : {}),
-                            }} />
-                        </div>
-                        <LigneMaj>
-                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                {progress.phase === 'download'
-                                    ? (progress.percent != null
-                                        ? `${progress.percent} % · ${fmtMB(progress.downloadedBytes)}${progress.totalBytes ? ` / ${fmtMB(progress.totalBytes)}` : ''}`
-                                        : fmtMB(progress.downloadedBytes))
-                                    : progress.phase === 'install'
-                                        ? "L'application va redémarrer. Confirme si le système le demande."
-                                        : 'Un instant…'}
-                            </span>
-                        </LigneMaj>
+                            height: '100%', borderRadius: 9999, background: VERT_MAJ,
+                            width: `${largeurBarre}%`, transition: 'width 200ms ease',
+                            ...(indetermine ? { animation: 'yumi-indeterminate 1.2s ease-in-out infinite' } : {}),
+                        }} />
+                    </div>
+                    <p style={{ margin: '8px 0 0', fontSize: 13, color: 'rgba(255,255,255,0.6)', fontVariantNumeric: 'tabular-nums' }}>
+                        {chiffres.join(' · ')}
+                    </p>
 
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 20 }}>
+                        <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Ne ferme pas l'application.</span>
                         {cancellable && (
-                            <RangeeBoutons>
-                                <BoutonMaj onClick={() => void cancel()} disabled={cancelling}>
-                                    {cancelling ? 'Annulation…' : 'Annuler'}
-                                </BoutonMaj>
-                            </RangeeBoutons>
+                            <BoutonMaj onClick={() => void cancel()} disabled={cancelling}>
+                                {cancelling ? 'Annulation…' : 'Annuler'}
+                            </BoutonMaj>
                         )}
-                    </>
-                ) : (
-                    <>
-                        <TitreMaj>{isCancelled ? 'Installation annulée' : "L'installation a échoué"}</TitreMaj>
-                        <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.5, color: 'rgba(255,255,255,0.7)', wordBreak: 'break-word' }}>
-                            {isCancelled
-                                ? 'Tu pourras la relancer depuis la carte ou les Réglages.'
-                                : error}
-                        </p>
-                        <RangeeBoutons>
-                            <BoutonMaj onClick={onClose}>Fermer</BoutonMaj>
-                            {!isCancelled && (
-                                <BoutonMaj plein onClick={() => setAttempt((a) => a + 1)}>Réessayer</BoutonMaj>
-                            )}
-                        </RangeeBoutons>
-                    </>
-                )}
+                    </div>
+                </>
+            ) : (
+                <>
+                    <p style={{ margin: '14px 0 0', fontSize: 21, fontWeight: 600 }}>
+                        {isCancelled ? 'Installation annulée' : "L'installation a échoué"}
+                    </p>
+                    <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.5, color: 'rgba(255,255,255,0.7)', wordBreak: 'break-word' }}>
+                        {isCancelled
+                            ? 'Tu pourras la relancer depuis la fenêtre de mise à jour ou les Réglages.'
+                            : error}
+                    </p>
+                    <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
+                        <BoutonMaj onClick={onClose}>Fermer</BoutonMaj>
+                        {!isCancelled && (
+                            <BoutonMaj plein onClick={() => setAttempt((a) => a + 1)}>Réessayer</BoutonMaj>
+                        )}
+                    </div>
+                </>
+            )}
             <style>{`@keyframes yumi-indeterminate {
                 0% { margin-left: 0; width: 30%; }
                 50% { margin-left: 35%; width: 40%; }
                 100% { margin-left: 70%; width: 30%; }
             }`}</style>
-        </FenetreMaj>
+        </FenetreDeuxColonnes>
+    );
+}
+
+/** « 1.12.12 → 1.12.13 », ou la seule nouvelle version si l'actuelle est inconnue. */
+function PastilleVersions({ actuelle, nouvelle }: { actuelle: string | null; nouvelle: string }) {
+    return (
+        <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 8,
+            fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 9999,
+            background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.75)',
+            fontVariantNumeric: 'tabular-nums',
+        }}>
+            {actuelle && <>{actuelle} →</>}
+            <b style={{ color: '#9BD69A', fontWeight: 700 }}>{nouvelle}</b>
+        </span>
     );
 }

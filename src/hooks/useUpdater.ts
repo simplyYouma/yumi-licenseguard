@@ -35,6 +35,8 @@ export interface InstallProgress {
 
 export interface AvailableUpdate {
     version: string;
+    /** La version qui tourne, quand on la connaît (affichée « actuelle → nouvelle »). */
+    currentVersion?: string | null;
     notes: string | null;
     date: string | null;
     /** Télécharge + installe l'update + redémarre l'app.
@@ -105,6 +107,7 @@ async function checkAndroid(): Promise<AvailableUpdate | null> {
     if (!isNewerVersion(manifest.version, info.currentVersion)) return null;
     return {
         version: manifest.version,
+        currentVersion: info.currentVersion,
         notes: manifest.notes ?? null,
         date: manifest.pub_date ?? null,
         install: async (onProgress) => {
@@ -187,6 +190,7 @@ export function useUpdater(opts: UseUpdaterOptions = {}): UseUpdaterResult {
             }
             setUpdate({
                 version: result.version,
+                currentVersion: (result as { currentVersion?: string }).currentVersion ?? null,
                 notes: result.body ?? null,
                 date: result.date ?? null,
                 install: async (onProgress) => {
