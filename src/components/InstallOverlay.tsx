@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AvailableUpdate, InstallProgress } from '../hooks/useUpdater';
+import { FenetreMaj, TitreMaj, LigneMaj, BoutonMaj, RangeeBoutons, VERT_MAJ } from './CarteMaj';
 
 /**
  * Overlay d'installation BLOQUANT — partagé par tous les POS.
@@ -25,9 +26,9 @@ interface Props {
 }
 
 const PHASE_LABEL: Record<InstallProgress['phase'], string> = {
-    download: 'Téléchargement de la mise à jour…',
-    verify: 'Vérification de la signature…',
-    install: "Lancement de l'installation…",
+    download: 'Téléchargement…',
+    verify: 'Vérification…',
+    install: 'Installation…',
 };
 
 const fmtMB = (b: number) => `${(b / 1024 / 1024).toFixed(1)} Mo`;
@@ -69,40 +70,20 @@ export function InstallOverlay({ update, onClose }: Props) {
     const isCancelled = error != null && /annul/i.test(error);
 
     return (
-        <div style={{
-            position: 'fixed', inset: 0, zIndex: 2147483200,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: 'rgba(12, 10, 9, 0.86)', backdropFilter: 'blur(6px)',
-            fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
-            padding: 24,
-        }}>
-            <div style={{
-                width: '100%', maxWidth: 420,
-                background: '#1C1917', color: '#fff',
-                borderRadius: 24, padding: '28px 26px',
-                boxShadow: '0 24px 70px -18px rgba(0,0,0,0.7)',
-                textAlign: 'center',
-            }}>
+        <FenetreMaj zIndex={2147483200}>
                 {!error ? (
                     <>
-                        <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: '0.18em', textTransform: 'uppercase', opacity: 0.55 }}>
-                            Mise à jour
-                        </p>
-                        <p style={{ margin: '6px 0 0', fontSize: 20, fontWeight: 800 }}>
-                            v{update.version}
-                        </p>
-                        <p style={{ margin: '18px 0 10px', fontSize: 13, opacity: 0.85 }}>
-                            {PHASE_LABEL[progress.phase]}
-                        </p>
+                        <TitreMaj>{PHASE_LABEL[progress.phase]}</TitreMaj>
+                        <LigneMaj>Version {update.version}. Ne ferme pas l'application.</LigneMaj>
 
-                        {/* Barre de progression — déterminée si on connaît la taille. */}
+                        {/* Barre de progression : déterminée si on connaît la taille. */}
                         <div style={{
-                            height: 8, borderRadius: 9999, overflow: 'hidden',
-                            background: 'rgba(255,255,255,0.14)',
+                            height: 8, borderRadius: 9999, overflow: 'hidden', marginTop: 20,
+                            background: 'rgba(255,255,255,0.12)',
                         }}>
                             <div style={{
                                 height: '100%', borderRadius: 9999,
-                                background: '#fff',
+                                background: VERT_MAJ,
                                 width: progress.phase !== 'download'
                                     ? '100%'
                                     : `${progress.percent ?? 30}%`,
@@ -112,74 +93,47 @@ export function InstallOverlay({ update, onClose }: Props) {
                                     : {}),
                             }} />
                         </div>
-                        <p style={{ margin: '8px 0 0', fontSize: 12, opacity: 0.65, fontVariantNumeric: 'tabular-nums' }}>
-                            {progress.phase === 'download'
-                                ? (progress.percent != null
-                                    ? `${progress.percent} % · ${fmtMB(progress.downloadedBytes)}${progress.totalBytes ? ` / ${fmtMB(progress.totalBytes)}` : ''}`
-                                    : fmtMB(progress.downloadedBytes))
-                                : progress.phase === 'install'
-                                    ? "L'application va redémarrer — confirme si le système le demande."
-                                    : 'Un instant…'}
-                        </p>
-
-                        <p style={{ margin: '18px 0 0', fontSize: 12, opacity: 0.55 }}>
-                            Patiente sans fermer l'application — l'activité reprendra
-                            automatiquement après la mise à jour.
-                        </p>
+                        <LigneMaj>
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                {progress.phase === 'download'
+                                    ? (progress.percent != null
+                                        ? `${progress.percent} % · ${fmtMB(progress.downloadedBytes)}${progress.totalBytes ? ` / ${fmtMB(progress.totalBytes)}` : ''}`
+                                        : fmtMB(progress.downloadedBytes))
+                                    : progress.phase === 'install'
+                                        ? "L'application va redémarrer. Confirme si le système le demande."
+                                        : 'Un instant…'}
+                            </span>
+                        </LigneMaj>
 
                         {cancellable && (
-                            <button onClick={() => void cancel()} disabled={cancelling}
-                                style={{
-                                    marginTop: 18,
-                                    background: 'transparent', color: 'rgba(255,255,255,0.75)',
-                                    border: '1px solid rgba(255,255,255,0.25)',
-                                    borderRadius: 9999, padding: '9px 22px',
-                                    fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                                    opacity: cancelling ? 0.5 : 1,
-                                }}>
-                                {cancelling ? 'Annulation…' : 'Annuler'}
-                            </button>
+                            <RangeeBoutons>
+                                <BoutonMaj onClick={() => void cancel()} disabled={cancelling}>
+                                    {cancelling ? 'Annulation…' : 'Annuler'}
+                                </BoutonMaj>
+                            </RangeeBoutons>
                         )}
                     </>
                 ) : (
                     <>
-                        <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: '0.18em', textTransform: 'uppercase', opacity: 0.55 }}>
-                            {isCancelled ? 'Installation annulée' : "Échec de l'installation"}
-                        </p>
-                        <p style={{ margin: '12px 0 0', fontSize: 13, lineHeight: 1.5, opacity: 0.85, wordBreak: 'break-word' }}>
+                        <TitreMaj>{isCancelled ? 'Installation annulée' : "L'installation a échoué"}</TitreMaj>
+                        <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.5, color: 'rgba(255,255,255,0.7)', wordBreak: 'break-word' }}>
                             {isCancelled
-                                ? 'Tu pourras relancer la mise à jour à tout moment depuis la bannière ou les Réglages.'
+                                ? 'Tu pourras la relancer depuis la carte ou les Réglages.'
                                 : error}
                         </p>
-                        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 20 }}>
-                            <button onClick={onClose}
-                                style={{
-                                    background: 'transparent', color: 'rgba(255,255,255,0.75)',
-                                    border: '1px solid rgba(255,255,255,0.25)',
-                                    borderRadius: 9999, padding: '10px 22px',
-                                    fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                                }}>
-                                Fermer
-                            </button>
+                        <RangeeBoutons>
+                            <BoutonMaj onClick={onClose}>Fermer</BoutonMaj>
                             {!isCancelled && (
-                                <button onClick={() => setAttempt((a) => a + 1)}
-                                    style={{
-                                        background: '#fff', color: '#1C1917',
-                                        border: 'none', borderRadius: 9999, padding: '10px 22px',
-                                        fontSize: 12, fontWeight: 800, cursor: 'pointer',
-                                    }}>
-                                    Réessayer
-                                </button>
+                                <BoutonMaj plein onClick={() => setAttempt((a) => a + 1)}>Réessayer</BoutonMaj>
                             )}
-                        </div>
+                        </RangeeBoutons>
                     </>
                 )}
-            </div>
             <style>{`@keyframes yumi-indeterminate {
                 0% { margin-left: 0; width: 30%; }
                 50% { margin-left: 35%; width: 40%; }
                 100% { margin-left: 70%; width: 30%; }
             }`}</style>
-        </div>
+        </FenetreMaj>
     );
 }

@@ -1,80 +1,87 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useUpdater } from '../hooks/useUpdater';
 import { InstallOverlay } from './InstallOverlay';
+import { FenetreMaj, TitreMaj, LigneMaj, BoutonMaj, RangeeBoutons } from './CarteMaj';
 
 /**
- * Bannière d'auto-mise à jour — rendue par LicenseGuard pour TOUS les POS.
+ * LA FENÊTRE DE MISE À JOUR, rendue par LicenseGuard pour TOUS les POS.
  *
  * Au démarrage, toutes les ~3 min et à chaque retour au premier plan,
- * `useUpdater` vérifie le Hub. Si une
- * version supérieure est publiée, cette bannière apparaît en bas de l'écran
- * avec un bouton « Installer » qui télécharge, vérifie la signature et
- * redémarre l'app (desktop) / lance l'installeur APK (Android).
+ * `useUpdater` vérifie le Hub. Si une version supérieure est publiée, une
+ * fenêtre illustrée s'ouvre au centre (Youma, 21/12/2026) : « Plus tard »
+ * la ferme jusqu'au prochain lancement, « Installer » lance l'installation.
+ *
+ * Après une mise à jour, au premier démarrage de la nouvelle version, la
+ * même fenêtre dit « Tout est à jour » une fois.
  *
  * Hors Tauri (preview web) ou sans mise à jour : ne rend rien.
  */
+
+const CLE_VERSION_VUE = 'yumi.maj.version_vue';
+
+/** La version qui tourne, ou null hors Tauri. */
+async function versionCourante(): Promise<string | null> {
+    try {
+        const { getVersion } = await import('@tauri-apps/api/app');
+        return await getVersion();
+    } catch {
+        return null;
+    }
+}
+
 export function AutoUpdateBanner() {
     const { update } = useUpdater();
     const [installing, setInstalling] = useState(false);
     const [dismissed, setDismissed] = useState(false);
+    const [installee, setInstallee] = useState<string | null>(null);
 
-    if (!update || dismissed) return null;
+    /* Une version nouvelle depuis la dernière ouverture : elle vient d'être
+       installée. Le tout premier lancement (rien de noté) ne dit rien. */
+    useEffect(() => {
+        let vivant = true;
+        void versionCourante().then((v) => {
+            if (!vivant || !v) return;
+            try {
+                const vue = localStorage.getItem(CLE_VERSION_VUE);
+                localStorage.setItem(CLE_VERSION_VUE, v);
+                if (vue && vue !== v) setInstallee(v);
+            } catch { /* stockage indisponible : on ne dit rien */ }
+        });
+        return () => { vivant = false; };
+    }, []);
 
     // L'installation vit dans l'OVERLAY BLOQUANT partagé : progression en %,
     // activité gelée le temps de l'install, erreurs affichées (jamais figé),
     // annulation possible pendant le téléchargement (Android).
-    if (installing) {
+    if (update && installing) {
         return <InstallOverlay update={update} onClose={() => setInstalling(false)} />;
     }
 
-    return (
-        <div style={{
-            position: 'fixed', left: 0, right: 0, bottom: 0,
-            zIndex: 2147483000, display: 'flex', justifyContent: 'center',
-            // Respecte la barre de navigation gestuelle Android / l'encoche iOS :
-            // sans ce dégagement, la bannière passe SOUS la barre système et le
-            // bouton « Installer » devient intouchable (vérifié sur tablette).
-            // `max()` garantit un minimum de 56px même quand le WebView ne
-            // renseigne pas env() (pas de viewport-fit=cover → env() vaut 0,
-            // donc le fallback d'env() ne suffit pas — il faut un plancher).
-            padding: 14,
-            paddingBottom: 'max(56px, calc(14px + env(safe-area-inset-bottom)))',
-            pointerEvents: 'none',
-        }}>
-            <div style={{
-                pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 12,
-                background: '#1C1917', color: '#fff',
-                borderRadius: 20, padding: '12px 14px 12px 18px',
-                boxShadow: '0 16px 40px -10px rgba(0,0,0,0.55)',
-                maxWidth: 540, width: '100%',
-                fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
-            }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 800 }}>
-                        Mise à jour disponible — v{update.version}
-                    </p>
-                    <p style={{ margin: 0, fontSize: 11, opacity: 0.7 }}>
-                        Installe la dernière version (corrections & nouveautés).
-                    </p>
-                </div>
-                <button onClick={() => setDismissed(true)}
-                    style={{
-                        background: 'transparent', color: 'rgba(255,255,255,0.7)',
-                        border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700,
-                        padding: '8px 10px', borderRadius: 9999,
-                    }}>
-                    Plus tard
-                </button>
-                <button onClick={() => setInstalling(true)}
-                    style={{
-                        background: '#fff', color: '#1C1917',
-                        border: 'none', cursor: 'pointer',
-                        fontSize: 12, fontWeight: 800, padding: '9px 16px', borderRadius: 9999,
-                        whiteSpace: 'nowrap',
-                    }}>
-                    Installer
-                </button>
-            </div>
-        </div>
-    );
+    if (update && !dismissed) {
+        return (
+            <FenetreMaj zIndex={2147483000}>
+                <TitreMaj>Une nouvelle version est prête</TitreMaj>
+                <LigneMaj>Corrections et nouveautés. Tes ventes restent en place.</LigneMaj>
+                <RangeeBoutons>
+                    <BoutonMaj onClick={() => setDismissed(true)}>Plus tard</BoutonMaj>
+                    <BoutonMaj plein onClick={() => setInstalling(true)}>Installer la version {update.version}</BoutonMaj>
+                </RangeeBoutons>
+            </FenetreMaj>
+        );
+    }
+
+    if (installee) {
+        return (
+            <FenetreMaj zIndex={2147483000}>
+                <TitreMaj>Tout est à jour</TitreMaj>
+                <LigneMaj>Version {installee}</LigneMaj>
+                <RangeeBoutons>
+                    <BoutonMaj plein onClick={() => setInstallee(null)}>Continuer</BoutonMaj>
+                </RangeeBoutons>
+            </FenetreMaj>
+        );
+    }
+
+    return null;
 }
+

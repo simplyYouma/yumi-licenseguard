@@ -20,3 +20,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
     readonly env: ImportMetaEnv;
 }
+
+/** Les illustrations du paquet : Vite les sert et rend leur adresse. */
+declare module '*.webp' {
+    const adresse: string;
+    export default adresse;
+}
